@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="fr" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chemin de Lumière | Les Lieux Vibratoires de France</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@300;400;500&display=swap');
+        body { font-family: 'Inter', sans-serif; height: 100%; margin: 0; }
+        h1, h2, h3 { font-family: 'Cormorant Garamond', serif; }
+        /* Style de la carte en plein écran */
+        #map { height: 100vh; width: 100vw; position: absolute; top: 0; left: 0; z-index: 1; }
+        /* Effet visuel des marqueurs vibrants (pulsing dots) */
+        .leaflet-marker-icon { background: #d4af37; border-radius: 50%; box-shadow: 0 0 10px #d4af37; animation: pulse 1.5s infinite; border: 2px solid white; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0px rgba(212, 175, 55, 0.7); } 70% { box-shadow: 0 0 0 15px rgba(212, 175, 55, 0); } 100% { box-shadow: 0 0 0 0px rgba(212, 175, 55, 0); } }
+        /* Style de la modale en plein écran */
+        #modal { display: none; }
+        #modal.active { display: flex; z-index: 2000; }
+        .glass { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); }
+    </style>
+</head>
+<body class="bg-black text-stone-900 h-full overflow-hidden">
+
+    <main class="relative h-full">
+
+        <div id="map"></div>
+
+        <header class="absolute top-8 left-8 z-[1000] p-6 glass rounded-2xl shadow-xl max-w-sm">
+            <h1 class="text-4xl text-stone-900 mb-2">Chemin de Lumière</h1>
+            <p class="text-stone-600 text-sm italic">Cliquez sur un marqueur de lumière pour commencer votre voyage spirituel.</p>
+        </header>
+
+        <div id="modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-white rounded-[2.5rem] w-full max-w-6xl shadow-2xl flex flex-col md:flex-row overflow-hidden h-[90vh]">
+                
+                <div class="w-full md:w-2/3 bg-stone-950 flex items-center justify-center relative p-2">
+                    <div id="video-content" class="w-full h-full rounded-2xl overflow-hidden flex items-center justify-center">
+                        <div class="text-center p-12">
+                            <div class="w-16 h-16 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-6"></div>
+                            <p class="text-amber-500 text-lg font-mono">Connexion au flux énergétique en cours...</p>
+                        </div>
+                    </div>
+                    <span class="absolute top-6 left-6 bg-red-600 text-white text-xs px-3 py-1.5 rounded-full font-bold uppercase tracking-widest">En Direct</span>
+                </div>
+
+                <div class="w-full md:w-1/3 p-12 flex flex-col justify-between h-full">
+                    <div>
+                        <button onclick="fermerModal()" class="mb-10 text-stone-500 hover:text-stone-900 transition flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                            Retour à la Carte
+                        </button>
+                        <h2 id="lieu-titre" class="text-5xl text-stone-950 mb-8 leading-tight">Nom du Lieu</h2>
+                        <div id="lieu-desc-container" class="prose prose-stone prose-lg text-stone-700 leading-relaxed overflow-y-auto max-h-[40vh] pr-4">
+                            </div>
+                    </div>
+                    
+                    <div class="mt-12 flex flex-col gap-4">
+                        <button onclick="lireTexte()" class="w-full bg-amber-700 text-white px-8 py-5 rounded-2xl font-bold text-lg hover:bg-amber-800 transition flex items-center justify-center gap-3">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                            Réécouter l'audiodescription
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script>
+        // --- 1. CONFIGURATION DE LA BASE DE DONNÉES (50 LIEUX) ---
+        const lieuxVibratoires = [
+            // Bretagne (Énergie celtique et mégalithique)
+            { id: 1, nom: "Alignements de Carnac", lat: 47.5916, lng: -3.0822, desc: "Ancrage puissant. Des milliers de menhirs dressés il y a 7000 ans, captant les énergies telluriques.", video: "" },
+            { id: 2, nom: "Mont-Saint-Michel", lat: 48.6361, lng: -1.5115, desc: "Lieu de puissance mystique unique, où l'Archange Michel domine une baie où le ciel rencontre la terre.", video: "" },
+            { id: 3, nom: "Forêt de Brocéliande", lat: 48.0167, lng: -2.2833, desc: "Cœur légendaire de la Bretagne. Énergie magique de la fontaine de Barenton et du Val sans Retour.", video: "" },
+            { id: 4, nom: "Pointe du Raz", lat: 48.0383, lng: -4.7294, desc: "Bout du monde. Énergie brute de l'océan Atlantique se fracassant contre les falaises de granit.", video: "" },
+            // Normandie
+            { id: 5, nom: "Cathédrale de Rouen", lat: 49.4402, lng: 1.0948, desc: "Un chef-d'œuvre de l'art gothique, dédié à Notre-Dame. Lieu de lumière et de sérénité.", video: "" },
+            // Île-de-France (Cœurs spirituels)
+            { id: 6, nom: "Notre-Dame de Paris", lat: 48.8530, lng: 2.3499, desc: "Vaisseau spirituel de la France. Ancrée sur l'Île de la Cité, elle est un canal vibratoire majeur.", video: "" },
+            { id: 7, nom: "Sacre-Cœur de Montmartre", lat: 48.8867, lng: 2.3431, desc: "Sur la colline des martyrs. Lieu de prière perpétuelle surplombant Paris. Énergie d'intercession.", video: "" },
+            { id: 8, nom: "Sainte-Chapelle", lat: 48.8554, lng: 2.3450, desc: "Reliquaire de lumière. Ses vitraux transforment la lumière du soleil en une vibration divine.", video: "" },
+            // Centre (Force tellurique)
+            { id: 9, nom: "Cathédrale de Chartres", lat: 48.4485, lng: 1.4883, desc: "Bâtie sur un ancien lieu de culte druidique. Son labyrinthe est un chemin initiatique de reconnexion.", video: "" },
+            { id: 10, nom: "Cathédrale de Bourges", lat: 47.0822, lng: 2.3994, desc: "Un volume intérieur grandiose. L'harmonie de ses proportions crée une onde de forme apaisante.", video: "" },
+            // Sud-Ouest (Pèlerinage et Merveilles)
+            { id: 11, nom: "Rocamadour", lat: 44.8000, lng: 1.6333, desc: "Citadelle de la Foi accrochée à la falaise. Sanctuaire de la Vierge Noire.", video: "" },
+            { id: 12, nom: "Grotte de Lourdes", lat: 43.0963, lng: -0.0560, desc: "Source spirituelle mondiale. Énergie de guérison, de compassion et de foi pure.", video: "" },
+            { id: 13, nom: "Saint-Bertrand-de-Comminges", lat: 43.0272, lng: 0.5714, desc: "La 'Cathédrale des Pyrénées'. Ancrage puissant dans un paysage majestueux.", video: "" },
+            { id: 14, nom: "Donjon de Loches", lat: 47.1264, lng: 0.9972, desc: "Une forteresse royale millénaire, chargée d'histoire et de puissance souveraine.", video: "" },
+            // Auvergne-Rhône-Alpes (Feu volcanique)
+            { id: 15, nom: "Le Puy-en-Velay", lat: 45.0435, lng: 3.8837, desc: "Point de départ vers Compostelle. La Vierge Noire et Saint-Michel d'Aiguilhe sur leurs pitons volcaniques.", video: "" },
+            { id: 16, nom: "Basilique de Fourvière (Lyon)", lat: 45.7623, lng: 4.8227, desc: "Sur la colline qui prie. La 'Vierge Dorée' veille sur Lyon.", video: "" },
+            { id: 17, nom: "Monastère de la Grande Chartreuse", lat: 45.3614, lng: 5.7933, desc: "Cœur de l'Ordre des Chartreux. Lieu de silence absolu et de haute spiritualité.", video: "" },
+            { id: 18, nom: "Mont Mézenc", lat: 44.9125, lng: 4.1878, desc: "Sommet volcanique. Énergie de feu et de hauteur, offrant une vue sur les Alpes.", video: "" },
+            // Provence (Lumière et Terre)
+            { id: 19, nom: "Abbaye de Sénanque", lat: 43.9317, lng: 5.1883, desc: "Épuration cistercienne. L'harmonie de la pierre et du champ de lavande.", video: "" },
+            { id: 20, nom: "Saint-Guilhem-le-Désert", lat: 43.7333, lng: 3.5500, desc: "Étape majeure de Compostelle, cachée dans le cirque de l'Infernet. Énergie d'isolement et de foi.", video: "" },
+            { id: 21, nom: "Mont Ventoux", lat: 44.1736, lng: 5.2783, desc: "Le Géant de Provence. Énergie spirituelle des hauteurs, balayée par le Mistral.", video: "" },
+            { id: 22, nom: "Sainte-Baume", lat: 43.3275, lng: 5.7600, desc: "La grotte de Marie-Madeleine. Lieu de féminin sacré et de haute vibration.", video: "" },
+            // Languedoc-Roussillon (Mystère)
+            { id: 23, nom: "Cité de Carcassonne", lat: 43.2065, lng: 2.3639, desc: "Forteresse cathare. Puissance architecturale chargée de l'histoire du 'Parfait'.", video: "" },
+            { id: 24, nom: "Rennes-le-Château", lat: 42.9272, lng: 2.2639, desc: "Le mystère de l'Abbé Saunière. Lieu de convergence de nombreuses énergies et légendes.", video: "" },
+            // Corse (Île de Beauté)
+            { id: 25, nom: "Calanques de Piana", lat: 42.2472, lng: 8.6517, desc: "Sculptures de granit rouge. Énergie tellurique et marine en Corse.", video: "" },
+            { id: 26, nom: "Site de Filitosa", lat: 41.7483, lng: 8.8706, desc: "Statues-menhirs millénaires. Le plus ancien lieu de culte corse.", video: "" },
+            { id: 27, nom: "Aiguilles de Bavella", lat: 41.7961, lng: 9.2253, desc: "Pies rocheux majestueux. Un haut lieu de la montagne corse.", video: "" },
+            // Est (Force et Foi)
+            { id: 28, nom: "Cathédrale d'Amiens", lat: 49.8944, lng: 2.3022, desc: "Le plus grand volume gothique de France. Énergie d'élévation et d'espace.", video: "" },
+            { id: 29, nom: "Cathédrale de Reims", lat: 49.2536, lng: 4.0342, desc: "Cathédrale des Sacres des Rois de France. Énergie de souveraineté et d'onction.", video: "" },
+            { id: 30, nom: "Cathédrale d'Orléans", lat: 47.9017, lng: 1.9103, desc: "Dédiée à Jeanne d'Arc. Énergie de libération et de foi en la France.", video: "" },
+            { id: 31, nom: "Colline de Sion", lat: 48.4239, lng: 6.0842, desc: "La 'Colline inspirée'. Ancien lieu de culte païen, puis chrétien.", video: "" },
+            // Bourgogne (Sagesse et Moines)
+            { id: 32, nom: "Abbaye de Fontenay", lat: 47.6397, lng: 4.3886, desc: "Parfaite abbaye cistercienne. L'énergie du travail et de la prière.", video: "" },
+            { id: 33, nom: "Abbaye de Cluny", lat: 46.4347, lng: 4.6581, desc: "Le 'Phare de l'Occident'. Énergie de puissance spirituelle et monastique.", video: "" },
+            { id: 34, nom: "Vézelay (Basilique)", lat: 47.4658, lng: 3.7428, desc: "La Colline Éternelle. Départ de Compostelle, sanctuaire de Marie-Madeleine.", video: "" },
+            // Alpes (Hauteur Divine)
+            { id: 35, nom: "Aiguille du Midi (Chamonix)", lat: 45.8772, lng: 6.8869, desc: "Énergie pure des hauteurs alpines. Proximité du Mont-Blanc.", video: "" },
+            { id: 36, nom: "Notre-Dame de la Salette", lat: 44.8586, lng: 5.9786, desc: "Lieu d'apparition de la Vierge Marie dans les montagnes de l'Isère.", video: "" },
+            { id: 37, nom: "Le Grand-Bornand (Aravis)", lat: 45.9428, lng: 6.4278, desc: "Un village de haute montagne où la nature s'allie à la tradition spirituelle.", video: "" },
+            // Ouest (Estuaire et Marches)
+            { id: 38, nom: "Estuaire de la Gironde", lat: 45.3619, lng: -0.7417, desc: "Lieu de rencontre de la terre et de l'océan, porte d'entrée de Bordeaux.", video: "" },
+            // Lieux Naturels Forêts
+            { id: 39, nom: "Forêt de Compiègne", lat: 49.3667, lng: 2.8167, desc: "Forêt royale marquée par l'histoire, lieu de recueillement et de nature.", video: "" },
+            { id: 40, nom: "Forêt de Fontainebleau", lat: 48.4167, lng: 2.7000, desc: "Massif forestier unique, avec ses rochers de grès, lieu de méditation et d'ancrage.", video: "" },
+            // Lieux Maritimes
+            { id: 41, nom: "Archipel de Chausey", lat: 48.8711, lng: -1.8219, desc: "Un groupe d'îles au large de Granville, au rythme des marées.", video: "" },
+            { id: 42, nom: "Île d'Yeu", lat: 46.7214, lng: -2.3486, desc: "Une île au large de la Vendée, marquée par une atmosphère maritime authentique.", video: "" },
+            // Cathédrales Restantes
+            { id: 43, nom: "Cathédrale de Bayeux", lat: 49.2756, lng: -0.7028, desc: "Chef-d'œuvre roman et gothique, au cœur de la Normandie.", video: "" },
+            { id: 44, nom: "Cathédrale de Metz", lat: 49.1197, lng: 6.1753, desc: "La 'Lanterne de la France' pour ses vitraux de Chagall et sa hauteur de nef.", video: "" },
+            { id: 45, nom: "Cathédrale d'Albi", lat: 43.9289, lng: 2.1428, desc: "Forteresse de brique, cathédrale de foi contre l'hérésie cathare.", video: "" },
+            { id: 46, nom: "Cathédrale de Rodez", lat: 44.3517, lng: 2.5736, desc: "Puissante cathédrale de grès rouge, clocher le plus haut de France.", video: "" },
+            { id: 47, nom: "Cathédrale de Narbonne", lat: 43.1839, lng: 3.0039, desc: "Un chœur gothique inachevé, vestige de la grandeur d'un archevêché.", video: "" },
+            { id: 48, nom: "Cathédrale d'Agen", lat: 44.2017, lng: 0.6178, desc: "Au cœur du Lot-et-Garonne, lieu de foi et d'histoire.", video: "" },
+            { id: 49, nom: "Cathédrale de Dax", lat: 43.7119, lng: -1.0506, desc: "La cathédrale de la ville thermale, lieu de soin et de foi.", video: "" },
+            { id: 50, nom: "Basilique d'Évron", lat: 48.1561, lng: -0.4039, desc: "Un haut lieu de pèlerinage dans la Mayenne, sanctuaire dédié à Notre-Dame.", video: "" }
+        ];
+
+        // --- 2. INITIALISATION DE LA CARTE ---
+        const map = L.map('map', { zoomControl: false }).setView([46.5, 2.5], 6);
+
+        // Fond de carte satellite (type nocturne pour l'effet 'lumière')
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+        }).addTo(map);
+
+        // Icône personnalisée pour les marqueurs vibrants
+        const vibeIcon = L.divIcon({
+            className: 'vibe-marker-icon', // On utilise le CSS pour le style (pulse animation)
+            iconSize: [12, 12]
+        });
+
+        // --- 3. AJOUT DES 50 LIEUX SUR LA CARTE ---
+        lieuxVibratoires.forEach(lieu => {
+            L.marker([lieu.lat, lieu.lng], { icon: vibeIcon })
+             .addTo(map)
+             .on('click', () => ouvrirModal(lieu)); // Attacher l'événement clic ICI
+        });
+
+        // --- 4. GESTION DE L'INTERFACE ET DE L'AUDIO ---
+        let descriptionEnCours;
+
+        function ouvrirModal(lieu) {
+            console.log("Ouverture modal pour :", lieu.nom); // Vérification dans la console
+            document.getElementById('lieu-titre').innerText = lieu.nom;
+            
+            // Insertion du texte proprement
+            const descContainer = document.getElementById('lieu-desc-container');
+            descContainer.innerHTML = `<p>${lieu.desc}</p>`;
+
+            // Gestion du flux vidéo (simulé)
+            const videoContent = document.getElementById('video-content');
+            if (lieu.video) {
+                videoContent.innerHTML = `<iframe class="w-full h-full border-0 rounded-2xl" src="${lieu.video}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+            } else {
+                videoContent.innerHTML = '<div class="text-stone-500 text-center p-12">Flux énergétique de ' + lieu.nom + ' en attente de source vidéo...</div>';
+            }
+
+            // Affichage de la modale
+            document.getElementById('modal').classList.add('active');
+
+            // --- Lancement automatique de l'audio ---
+            lireTexte();
+        }
+
+        function fermerModal() {
+            document.getElementById('modal').classList.remove('active');
+            // Arrêter la voix immédiatement si on ferme
+            window.speechSynthesis.cancel();
+            
+            // Vider le flux vidéo pour arrêter le son si iframe
+            document.getElementById('video-content').innerHTML = '';
+        }
+
+        function lireTexte() {
+            // Arrêter la lecture en cours avant d'en lancer une nouvelle
+            window.speechSynthesis.cancel();
+
+            const texte = document.getElementById('lieu-desc-container').innerText;
+            const message = new SpeechSynthesisUtterance(texte);
+            message.lang = 'fr-FR';
+            message.rate = 0.95; // Légèrement plus lent pour le recueillement
+            message.pitch = 1.05; // Ton de voix apaisant
+
+            window.speechSynthesis.speak(message);
+        }
+    </script>
+</body>
+</html>
